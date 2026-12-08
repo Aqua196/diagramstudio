@@ -91,15 +91,25 @@ export function useDocEvents(): void {
 
     // 自动保存：doc 变化防抖 500ms 落盘（仅编辑器路由下）
     let timer: ReturnType<typeof setTimeout> | null = null
+    const flushPending = () => {
+      if (timer === null) return
+      clearTimeout(timer)
+      timer = null
+      if (ui().route !== 'editor') return
+      saveDoc(useDocumentStore.getState().doc)
+      ui().setLastSavedAt(Date.now())
+    }
     const unsub = useDocumentStore.subscribe((s, prev) => {
       if (s.doc === prev.doc) return
-      if (timer) clearTimeout(timer)
-      timer = setTimeout(() => {
-        if (useUiStore.getState().route !== 'editor') return
-        saveDoc(useDocumentStore.getState().doc)
-        useUiStore.getState().setLastSavedAt(Date.now())
-      }, SAVE_DEBOUNCE_MS)
+      if (timer !== null) clearTimeout(timer)
+      timer = setTimeout(flushPending, SAVE_DEBOUNCE_MS)
     })
+    // 刷新、离开或切到后台时，不能依赖下一次计时器仍有机会执行。
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flushPending()
+    }
+    window.addEventListener('pagehide', flushPending)
+    document.addEventListener('visibilitychange', onVisibilityChange)
 
     // 回到首页时回收未动过的空白文档
     const unsubPristine = watchPristine()
@@ -112,7 +122,9 @@ export function useDocEvents(): void {
       unsub()
       unsubPristine()
       unsubRoute()
-      if (timer) clearTimeout(timer)
+      window.removeEventListener('pagehide', flushPending)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      if (timer !== null) clearTimeout(timer)
     }
   }, [])
 }

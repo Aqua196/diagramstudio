@@ -86,7 +86,8 @@ export function validateDoc(input: unknown): ValidateResult {
 /** schema 之外的引用完整性检查 */
 function semanticCheck(doc: DiagramDoc): string[] {
   const errors: string[] = []
-  for (const edge of Object.values(doc.edges)) {
+  for (const [id, edge] of Object.entries(doc.edges)) {
+    if (id !== edge.id) errors.push(`连线索引 ${id} 与连线 id ${edge.id} 不一致`)
     if (!doc.nodes[edge.source]) errors.push(`连线 ${edge.id} 的起点 ${edge.source} 不存在`)
     if (!doc.nodes[edge.target]) errors.push(`连线 ${edge.id} 的终点 ${edge.target} 不存在`)
   }
@@ -96,7 +97,8 @@ function semanticCheck(doc: DiagramDoc): string[] {
     seen.add(id)
     if (!doc.nodes[id]) errors.push(`叠放顺序中的节点 ${id} 不存在`)
   }
-  for (const id of Object.keys(doc.nodes)) {
+  for (const [id, node] of Object.entries(doc.nodes)) {
+    if (id !== node.id) errors.push(`节点索引 ${id} 与节点 id ${node.id} 不一致`)
     if (!seen.has(id)) errors.push(`节点 ${id} 缺失于叠放顺序`)
   }
   return errors

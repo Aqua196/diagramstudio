@@ -64,6 +64,22 @@ describe('命令历史', () => {
     expect(r.doc).toBe(doc)
   })
 
+  it('隔了一秒的无效移动既不改时间戳，也不丢掉刚撤销的操作', () => {
+    const { doc, history, n } = docWithNode()
+    const moved = executeCommand(doc, history, moveNodesBy([n.id], 12, 4), doc.updatedAt + 20)
+    expect(moved.doc.updatedAt).toBe(doc.updatedAt + 20)
+    const undone = undoCommand(moved.doc, moved.history)
+    const noop = executeCommand(
+      undone.doc,
+      undone.history,
+      moveNodesBy(['ghost'], 1, 0),
+      doc.updatedAt + 1000,
+    )
+    expect(noop.doc).toBe(undone.doc)
+    expect(noop.history).toBe(undone.history)
+    expect(redoCommand(noop.doc, noop.history).doc.nodes[n.id].position).toEqual({ x: 12, y: 4 })
+  })
+
   it('空栈 undo/redo 是安全的', () => {
     const { doc, history } = docWithNode()
     const r = undoCommand(doc, emptyHistory())

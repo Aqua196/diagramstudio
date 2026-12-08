@@ -33,6 +33,13 @@ describe('Mermaid 导入', () => {
     expect(styles).toContain('solid:arrow:2.5')
   })
 
+  it('节点及边的引号文字不是行内连线语法，同一行真正的行内标签仍可用', () => {
+    const r = parseMermaid('graph TD\nA["保留 -- 文字 -->"] -- 是 --> B -->|"也是 -- 文字 -->"| C')
+    expect(r.skipped).toBe(0)
+    expect(Object.values(r.nodes).map((n) => n.text)).toEqual(['保留 -- 文字 -->', 'B', 'C'])
+    expect(Object.values(r.edges).map((e) => e.label)).toEqual(['是', '也是 -- 文字 -->'])
+  })
+
   it('支持 -- 文字 --> 标签形式与数据库/平行四边形', () => {
     const r = parseMermaid('graph TD\nA -- 写入 --> B[(订单库)]\nB --> C[/打印/]')
     expect(Object.values(r.nodes).some((n) => n.kind === 'database')).toBe(true)

@@ -22,6 +22,16 @@ describe('validateDoc / semanticCheck', () => {
     expect(r.ok).toBe(true)
   })
 
+  it.each(['nodes', 'edges'] as const)('拒绝 %s 的记录键与内部 id 不一致', (field) => {
+    const { doc, a, e } = setup()
+    const entry = field === 'nodes' ? doc.nodes[a.id] : doc.edges[e.id]
+    const key = entry.id
+    entry.id = 'other-id'
+    const result = validateDoc(doc)
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.errors.join('；')).toContain(key)
+  })
+
   it('zOrder 中重复节点 id 报错', () => {
     const { doc, a } = setup()
     doc.zOrder = [a.id, a.id]

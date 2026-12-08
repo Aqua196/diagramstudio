@@ -34,7 +34,8 @@ const HEADER = /^(?:graph|flowchart)(?:\s+(TB|TD|LR|RL|BT))?$/i
 const NODE_ID = /^[A-Za-z0-9_一-龥]+/
 /** 行首的连接器，可带 |标签|；标签可以用引号包住以容纳竖线 */
 const CONNECTOR = /^(<-->|<--|-->|-\.->|==>|---)(?:\|("[^"]*"|[^|]*)\|)?/
-const ANY_CONNECTOR = /<-->|<--|-->|-\.->|==>|---/g
+const INLINE_CONNECTOR = /^--\s+([^-|][^-]*?)\s+(<-->|<--|-->|---)/
+const ANY_CONNECTOR = /<-->|<--|-->|-\.->|==>|---|--(?=\s)/g
 /** 结构语句：子图不支持（其中的节点按普通节点导入），end 不能被当成名为 end 的节点 */
 const STRUCTURE = /^(?:end|subgraph\b.*)$/
 
@@ -70,18 +71,11 @@ function splitStatements(line: string): string[] {
 /** 第一个位于引号与括号之外的连接器位置；没有返回 -1 */
 function findConnector(s: string): number {
   const mask = outerMask(s)
-  for (const m of s.matchAll(ANY_CONNECTOR)) if (mask[m.index]) return m.index
+  for (const m of s.matchAll(ANY_CONNECTOR)) {
+    if (!mask[m.index]) continue
+    if (m[0] !== '--' || INLINE_CONNECTOR.test(s.slice(m.index))) return m.index
+  }
   return -1
-}
-
-/** 把 `-- 文字 -->` 形式统一改写成 `-->|文字|`，便于链式切分 */
-function normalizeInlineLabel(line: string): string {
-  return line.replace(
-    /--\s+([^-|][^-]*?)\s+(---|-->|<--|<-->)/g,
-    (_m, label: string, conn: string) => {
-      return `${conn}|${label.trim()}|`
-    },
-  )
 }
 
 /** 去掉外层引号，并还原 Mermaid 的实体写法 #quot; 与 #数字; */
@@ -154,6 +148,13 @@ function tokenize(line: string): {
     if (connMatch) {
       conns.push({ raw: connMatch[1], label: connMatch[2] })
       rest = rest.slice(connMatch[0].length)
+      continue
+    }
+    // 仅在已定位的外层连接器处读取行内标签，不改写节点或边标签里的原文。
+    const inline = rest.match(INLINE_CONNECTOR)
+    if (inline) {
+      conns.push({ raw: inline[2], label: inline[1].trim() })
+      rest = rest.slice(inline[0].length)
       continue
     }
     const nextConn = findConnector(rest)
@@ -240,7 +241,7 @@ function parseStatement(st: ParseState, stmt: string): void {
     st.direction = /^(LR|RL)$/i.test(header[1] ?? '') ? 'LR' : 'TB'
     return
   }
-  const chain = st.header && !STRUCTURE.test(stmt) ? parseChain(normalizeInlineLabel(stmt)) : null
+  const chain = st.header && !STRUCTURE.test(stmt) ? parseChain(stmt) : null
   if (chain) addChain(st, chain)
   else st.skipped += 1
 }

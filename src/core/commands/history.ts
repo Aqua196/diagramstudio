@@ -43,8 +43,9 @@ export function executeCommand(
     cmd.apply(draft)
     draft.updatedAt = now
   })
-  // 无任何实质改动的命令不入栈
-  if (patches.length === 0) return { doc, history }
+  // 时钟前进不算编辑；否则无效操作也会清空重做栈并触发保存、协作广播。
+  const changed = patches.some((p) => p.path.length !== 1 || p.path[0] !== 'updatedAt')
+  if (!changed) return { doc, history }
 
   const past = [...history.past]
   const top = past[past.length - 1]
