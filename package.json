@@ -10,7 +10,7 @@
     ]
   },
   "engines": {
-    "node": ">=20"
+    "node": "^20.19.0 || ^22.13.0 || >=24"
   },
   "scripts": {
     "dev": "vite",
@@ -25,7 +25,7 @@
     "dev:collab": "node server/dev-all.mjs",
     "collab:server": "node server/dev.mjs",
     "build:e2e": "vite build --mode e2e --outDir dist-e2e",
-    "build:pages": "tsc -b && DS_BASE=/diagramstudio/ vite build",
+    "build:pages": "tsc -b && vite build --base=/diagramstudio/",
     "lab6:build": "vite build --config labs/lab6-module/vite.config.ts",
     "lab6": "node labs/lab6-module/dist/mmd2json.mjs",
     "lab6:quality": "eslint --rule \"{complexity: [error, 10], max-lines-per-function: [error, {max: 50, skipBlankLines: true, skipComments: true}], max-depth: [error, 4], max-params: [error, 4]}\" src/core/io/mermaid.ts src/core/io/importer.ts src/core/io/serialize.ts labs/lab6-module"
@@ -52,7 +52,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",
-    "@eslint/js": "^10.0.1",
+    "@eslint/js": "9.39.5",
     "@playwright/test": "^1.64.0",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",
@@ -63,7 +63,7 @@
     "@vitejs/plugin-react": "^4.7.0",
     "@vitest/coverage-v8": "^2.1.9",
     "autoprefixer": "^10.6.1",
-    "eslint": "^9.39.5",
+    "eslint": "9.39.5",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-react-hooks": "^5.2.0",
     "globals": "^17.13.0",

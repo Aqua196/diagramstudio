@@ -26,6 +26,7 @@ class YjsCollabAdapter implements CollabAdapter {
   private callbacks: CollabCallbacks | null = null
   private applyingRemote = false
   private joined = false
+  private pending: DiagramDoc | null = null
   private lastCursorSent = 0
 
   join(opts: { room: string; doc: DiagramDoc; callbacks: CollabCallbacks }): void {
@@ -46,30 +47,39 @@ class YjsCollabAdapter implements CollabAdapter {
 
     // 首次同步完成：房间里还没有文档才以本地文档初始化；否则采用房间文档。
     // 判断依据是房间里有没有文档本身，不看节点数：刚建好、还没画东西的图也属于房间（Issue #2）
+    let connected = false
+    const reportReady = () => {
+      if (connected) return
+      connected = true
+      this.callbacks?.onStatus('connected')
+    }
     provider.on('sync', (isSynced: boolean) => {
-      if (!isSynced || this.joined) return
+      if (!isSynced || this.ydoc !== ydoc) return
+      if (this.joined) return reportReady()
       this.joined = true
+      const seed = this.pending ?? opts.doc
+      this.pending = null
       const remoteDoc = this.readDoc(ydoc)
       if (!remoteDoc) {
-        this.pushLocal(opts.doc)
+        this.pushLocal(seed)
       } else {
         this.applyingRemote = true
         this.callbacks?.onRemoteDoc(remoteDoc)
         this.applyingRemote = false
       }
-      this.callbacks?.onStatus('connected')
+      reportReady()
     })
 
     provider.on('status', ({ status }: { status: string }) => {
       // disconnected → 顶栏显示「离线」，重连中回到 connecting
-      this.callbacks?.onStatus(
-        status === 'connected' ? 'connected' : status === 'disconnected' ? 'offline' : 'connecting',
-      )
+      if (this.ydoc !== ydoc || (status === 'connected' && connected)) return
+      connected = false
+      this.callbacks?.onStatus(status === 'disconnected' ? 'offline' : 'connecting')
     })
 
     // 远端变更 → 合并回本地（observer 粒度到 key）
     const onChange = (_events: unknown, txn: Y.Transaction) => {
-      if (txn.local || this.applyingRemote) return
+      if (this.ydoc !== ydoc || !this.joined || txn.local || this.applyingRemote) return
       const remote = this.readDoc(ydoc)
       if (remote) {
         this.applyingRemote = true
@@ -86,6 +96,7 @@ class YjsCollabAdapter implements CollabAdapter {
     awareness.setLocalStateField('name', `用户${ydoc.clientID % 100}`)
     awareness.setLocalStateField('color', PEER_COLORS[ydoc.clientID % PEER_COLORS.length])
     awareness.on('update', () => {
+      if (this.ydoc !== ydoc) return
       const peers: CollabPeer[] = []
       for (const [clientId, st] of awareness.getStates()) {
         if (clientId === ydoc.clientID) continue
@@ -126,6 +137,11 @@ class YjsCollabAdapter implements CollabAdapter {
   pushLocal(doc: DiagramDoc): void {
     const ydoc = this.ydoc
     if (!ydoc || this.applyingRemote) return
+    if (!this.joined) {
+      // 等待首次握手确认房间初始文档，避免把占位内容提前写进已有的房间。
+      this.pending = doc
+      return
+    }
     const prev = this.readDoc(ydoc)
     const diff = computeDocDiff(doc, prev)
     const nodes = ydoc.getMap<unknown>('nodes')
@@ -157,6 +173,7 @@ class YjsCollabAdapter implements CollabAdapter {
     this.provider = null
     this.ydoc = null
     this.joined = false
+    this.pending = null
     this.callbacks = null
   }
 }

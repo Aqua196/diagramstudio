@@ -1,7 +1,8 @@
 // 导出事件监听（A1）：EV.EXPORT_PNG / EV.EXPORT_SVG → 计算覆盖全部节点的
 // 视口 transform 后交给 src/io/export.ts；成功/失败各吐一条 toast。
-import { useEffect, useRef } from 'react'
-import { getViewportForBounds, useReactFlow } from '@xyflow/react'
+import { useEffect, useRef, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
+import { useReactFlow } from '@xyflow/react'
 import { EV } from '@/core/events'
 import type { DiagramDoc } from '@/core/model/types'
 import {
@@ -56,40 +57,44 @@ const nextFrames = (n: number) =>
     step(n)
   })
 
-export function useExportEvents(): void {
+export function useExportEvents(
+  wrapperRef: RefObject<HTMLDivElement>,
+  setRenderFullGraph: (enabled: boolean) => void,
+): void {
   const rf = useReactFlow()
   const rfRef = useRef(rf)
   rfRef.current = rf
 
   useEffect(() => {
+    let capturing = false
+    let mounted = true
     const run = async (kind: 'png' | 'svg', e: Event) => {
       const detail = (e as CustomEvent).detail as ExportDetail | undefined
       const doc = useDocumentStore.getState().doc
       const toast = useUiStore.getState().pushToast
+      if (capturing) return
+      capturing = true
       try {
         // 导出要的是最终画面：正在播的动效立即到终点，等一帧让 React Flow 画好再截
-        if (finishCanvasMotion()) await nextFrames(2)
+        finishCanvasMotion()
+        // 只暂停视口裁剪，不修改相机。挂载和测量需要跨帧，尤其是离屏节点的连线锚点。
+        flushSync(() => setRenderFullGraph(true))
+        await nextFrames(2)
+        if (!mounted || useDocumentStore.getState().doc !== doc) return
+        const viewport = wrapperRef.current?.querySelector<HTMLElement>('.react-flow__viewport')
         const nodes = rfRef.current.getNodes().filter((n) => !(n.data as { ghost?: boolean }).ghost)
-        const vpEl = document.querySelector<HTMLElement>('.react-flow__viewport')
+        const vpEl = viewport
         if (!vpEl || nodes.length === 0) {
           toast('error', zh.io.exportFailed)
           return
         }
         const bounds = rfRef.current.getNodesBounds(nodes)
-        const width = Math.round(bounds.width + PAD * 2)
-        const height = Math.round(bounds.height + PAD * 2)
-        const vp = getViewportForBounds(
-          bounds,
-          width,
-          height,
-          0.1,
-          4,
-          PAD / Math.max(bounds.width, bounds.height),
-        )
+        const width = Math.ceil(bounds.width + PAD * 2)
+        const height = Math.ceil(bounds.height + PAD * 2)
         const opts = {
           width,
           height,
-          transform: `translate(${vp.x}px, ${vp.y}px) scale(${vp.zoom})`,
+          transform: `translate(${PAD - bounds.x}px, ${PAD - bounds.y}px)`,
           background: detail?.background ?? 'white',
           frame: frameInfo(doc, detail?.titleblock),
           colors: themeColors(),
@@ -104,6 +109,9 @@ export function useExportEvents(): void {
         }
       } catch (err) {
         toast('error', `${zh.io.exportFailed}：${err instanceof Error ? err.message : String(err)}`)
+      } finally {
+        capturing = false
+        if (mounted) setRenderFullGraph(false)
       }
     }
     const onPng = (e: Event) => void run('png', e)
@@ -111,8 +119,9 @@ export function useExportEvents(): void {
     window.addEventListener(EV.EXPORT_PNG, onPng)
     window.addEventListener(EV.EXPORT_SVG, onSvg)
     return () => {
+      mounted = false
       window.removeEventListener(EV.EXPORT_PNG, onPng)
       window.removeEventListener(EV.EXPORT_SVG, onSvg)
     }
-  }, [])
+  }, [wrapperRef, setRenderFullGraph])
 }

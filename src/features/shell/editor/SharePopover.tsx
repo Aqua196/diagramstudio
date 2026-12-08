@@ -69,12 +69,7 @@ function Joined({ room }: { room: string }) {
       <button
         type="button"
         className="ds-btn ds-btn-ghost ds-btn-sm ds-share-leave"
-        onClick={() => {
-          leave()
-          const url = new URL(window.location.href)
-          url.searchParams.delete('room')
-          window.history.replaceState(null, '', url.toString())
-        }}
+        onClick={leave}
       >
         {c.leave}
       </button>

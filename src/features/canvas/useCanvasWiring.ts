@@ -1,6 +1,6 @@
 // 画布装配（C1 从 EditorCanvas/FlowInner 拆出）：hook 接线全部收在这里，
 // ReactFlow props 以对象形式返回，UI 层只做 JSX 布局。
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ConnectionMode,
   useReactFlow,
@@ -84,7 +84,8 @@ export function useCanvasWiring(doc: DiagramDoc, plugin: DiagramPlugin): CanvasW
   const rf = useReactFlow()
   const fitOnMount = useFitOnOpen(doc, rf)
   useRevealEditing(rf)
-  useExportEvents()
+  const [renderFullGraph, setRenderFullGraph] = useState(false)
+  useExportEvents(wrapperRef, setRenderFullGraph)
   const cursor = useCollabCursor(rf)
   const conn = useConnectFlow(doc, plugin, wrapperRef)
   const drop = useCanvasDrop(doc, plugin, wrapperRef)
@@ -160,7 +161,7 @@ export function useCanvasWiring(doc: DiagramDoc, plugin: DiagramPlugin): CanvasW
       deleteKeyCode: null,
       nodesFocusable: true,
       edgesFocusable: true,
-      onlyRenderVisibleElements: true,
+      onlyRenderVisibleElements: !renderFullGraph,
       disableKeyboardA11y: true,
     }),
     [
@@ -180,6 +181,7 @@ export function useCanvasWiring(doc: DiagramDoc, plugin: DiagramPlugin): CanvasW
       setZoom,
       cursor,
       fitOnMount,
+      renderFullGraph,
     ],
   )
 

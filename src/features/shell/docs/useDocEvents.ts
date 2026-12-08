@@ -8,7 +8,7 @@ import type { DiagramType } from '@/core/model/types'
 import { useDocumentStore } from '@/store/documentStore'
 import { useUiStore } from '@/store/uiStore'
 import { zh } from '@/i18n/zh'
-import { openDocInEditor, toast } from './docNav'
+import { detachRoomForNavigation, openDocInEditor, toast } from './docNav'
 import { discardPristine, markPristine, watchPristine } from './pristine'
 import {
   deleteStoredDoc,
@@ -18,6 +18,7 @@ import {
   saveDoc,
 } from '@/core/io/persist'
 import { buildNewDoc } from './newDoc'
+import { flushNodeTextDraft } from './draftText'
 import { exportJson, exportMermaid, importJson, importMermaid, shareDoc } from './docIoHandlers'
 
 const SAVE_DEBOUNCE_MS = 500
@@ -26,6 +27,11 @@ const SAVE_DEBOUNCE_MS = 500
 export function useDocEvents(): void {
   useEffect(() => {
     const ui = useUiStore.getState
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const cancelPending = () => {
+      if (timer !== null) clearTimeout(timer)
+      timer = null
+    }
 
     const newDoc = (e: Event) => {
       const detail = (e as CustomEvent).detail as { type: DiagramType; templateId?: string }
@@ -55,12 +61,21 @@ export function useDocEvents(): void {
     }
     const delDoc = (e: Event) => {
       const { id } = (e as CustomEvent).detail as { id: string }
+      const active = useDocumentStore.getState().doc.id === id
+      if (active) {
+        detachRoomForNavigation()
+        cancelPending()
+      }
       deleteStoredDoc(id)
-      if (useDocumentStore.getState().doc.id === id) {
+      if (active) {
         useDocumentStore.getState().setDoc(createDoc('flowchart'))
+        cancelPending()
       }
     }
     const save = () => {
+      if (ui().route !== 'editor') return
+      flushNodeTextDraft()
+      cancelPending()
       const doc = useDocumentStore.getState().doc
       saveDoc(doc)
       ui().setLastSavedAt(Date.now())
@@ -90,11 +105,9 @@ export function useDocEvents(): void {
     for (const [n, fn] of handlers) window.addEventListener(n, fn)
 
     // 自动保存：doc 变化防抖 500ms 落盘（仅编辑器路由下）
-    let timer: ReturnType<typeof setTimeout> | null = null
     const flushPending = () => {
       if (timer === null) return
-      clearTimeout(timer)
-      timer = null
+      cancelPending()
       if (ui().route !== 'editor') return
       saveDoc(useDocumentStore.getState().doc)
       ui().setLastSavedAt(Date.now())
@@ -105,10 +118,15 @@ export function useDocEvents(): void {
       timer = setTimeout(flushPending, SAVE_DEBOUNCE_MS)
     })
     // 刷新、离开或切到后台时，不能依赖下一次计时器仍有机会执行。
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') flushPending()
+    const onPageHide = () => {
+      if (ui().route !== 'editor') return
+      flushNodeTextDraft()
+      flushPending()
     }
-    window.addEventListener('pagehide', flushPending)
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') onPageHide()
+    }
+    window.addEventListener('pagehide', onPageHide)
     document.addEventListener('visibilitychange', onVisibilityChange)
 
     // 回到首页时回收未动过的空白文档
@@ -122,7 +140,7 @@ export function useDocEvents(): void {
       unsub()
       unsubPristine()
       unsubRoute()
-      window.removeEventListener('pagehide', flushPending)
+      window.removeEventListener('pagehide', onPageHide)
       document.removeEventListener('visibilitychange', onVisibilityChange)
       if (timer !== null) clearTimeout(timer)
     }

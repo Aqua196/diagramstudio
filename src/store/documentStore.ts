@@ -66,21 +66,24 @@ export const useDocumentStore = create<DocumentStore>()((set, get) => ({
   undo: () => {
     const { doc, history } = get()
     const r = undoCommand(doc, history)
-    if (r.doc === doc) return
+    if (r.doc === doc && r.history === history) return
     set({ doc: r.doc, lastChange: 'undo', ...derive(r.history) })
-    collabBroadcast?.(r.doc)
+    if (r.doc !== doc) collabBroadcast?.(r.doc)
   },
 
   redo: () => {
     const { doc, history } = get()
     const r = redoCommand(doc, history)
-    if (r.doc === doc) return
+    if (r.doc === doc && r.history === history) return
     set({ doc: r.doc, lastChange: 'redo', ...derive(r.history) })
-    collabBroadcast?.(r.doc)
+    if (r.doc !== doc) collabBroadcast?.(r.doc)
   },
 
   setDoc: (doc, opts) => {
-    const history = opts?.resetHistory === false ? get().history : emptyHistory()
+    const history =
+      opts?.resetHistory === false
+        ? { ...get().history, remoteBoundary: opts.remote || get().history.remoteBoundary }
+        : emptyHistory()
     set({ doc, lastChange: opts?.remote ? 'remote' : 'set', ...derive(history) })
     if (!opts?.remote) collabBroadcast?.(doc)
   },

@@ -64,7 +64,8 @@ export function setNodePositions(positions: Record<string, Point>, label = '移�
     label: count > 1 ? `${label}（${count} 个元素）` : label,
     apply(draft) {
       for (const [id, p] of Object.entries(positions)) {
-        if (draft.nodes[id]) draft.nodes[id].position = { ...p }
+        const node = draft.nodes[id]
+        if (node && (node.position.x !== p.x || node.position.y !== p.y)) node.position = { ...p }
       }
     },
   }
@@ -76,8 +77,9 @@ export function resizeNode(id: string, position: Point, size: Size): Command {
     apply(draft) {
       const node = draft.nodes[id]
       if (node) {
-        node.position = { ...position }
-        node.size = { ...size }
+        if (node.position.x !== position.x || node.position.y !== position.y)
+          node.position = { ...position }
+        if (node.size.w !== size.w || node.size.h !== size.h) node.size = { ...size }
       }
     },
   }
@@ -154,7 +156,8 @@ export function bringToFront(ids: string[]): Command {
       const set = new Set(ids)
       const rest = draft.zOrder.filter((id) => !set.has(id))
       const moved = draft.zOrder.filter((id) => set.has(id))
-      draft.zOrder = [...rest, ...moved]
+      const next = [...rest, ...moved]
+      if (next.some((id, i) => id !== draft.zOrder[i])) draft.zOrder = next
     },
   }
 }
@@ -166,7 +169,8 @@ export function sendToBack(ids: string[]): Command {
       const set = new Set(ids)
       const moved = draft.zOrder.filter((id) => set.has(id))
       const rest = draft.zOrder.filter((id) => !set.has(id))
-      draft.zOrder = [...moved, ...rest]
+      const next = [...moved, ...rest]
+      if (next.some((id, i) => id !== draft.zOrder[i])) draft.zOrder = next
     },
   }
 }

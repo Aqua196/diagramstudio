@@ -9,13 +9,22 @@ import { useUiStore } from '@/store/uiStore'
 import { pageTransition } from '../transition'
 import { getStoredDoc, saveDoc, setLastOpened } from '@/core/io/persist'
 import { discardPristine } from './pristine'
+import { useCollabStore } from '@/store/collabStore'
+import { flushNodeTextDraft } from './draftText'
 
 /** 离开当前文档前立即落盘：自动保存有 500ms 防抖，刚改的内容否则会丢（只存已在列表里的文档） */
 function flushSave(): void {
+  flushNodeTextDraft()
   const cur = useDocumentStore.getState().doc
   if (!getStoredDoc(cur.id)) return
   saveDoc(cur)
   useUiStore.getState().setLastSavedAt(Date.now())
+}
+
+/** 结束当前文档的协作连接与 URL 状态；在设置另一份文档前同步执行。 */
+export function detachRoomForNavigation(): void {
+  const collab = useCollabStore.getState()
+  if (collab.room || new URLSearchParams(window.location.search).has('room')) collab.leave()
 }
 
 /** 切换完成后把焦点交给新页面的主体（被点的按钮已卸载，否则焦点会掉到 body） */
@@ -54,8 +63,11 @@ export function openDocInEditor(doc: DiagramDoc, opts: OpenOptions = {}): void {
   const apply = () => {
     if (useDocumentStore.getState().doc.id !== doc.id) {
       flushSave()
+      detachRoomForNavigation()
       discardPristine()
     }
+    // 浏览器前进可能带回旧编辑器 URL，但不应复活已经结束的会话。
+    if (opts.fromHistory) detachRoomForNavigation()
     useDocumentStore.getState().setDoc(doc)
     setLastOpened(doc.id)
     useUiStore.getState().setRoute('editor')
@@ -71,8 +83,11 @@ export function openDocInEditor(doc: DiagramDoc, opts: OpenOptions = {}): void {
 
 /** 「返回首页」按钮：有编辑器那条历史就退回去（由 popstate 切页），和浏览器返回键是同一件事 */
 export function goHome(): void {
-  if (onEditorEntry()) window.history.back()
-  else showHome()
+  if (onEditorEntry()) {
+    flushNodeTextDraft()
+    detachRoomForNavigation()
+    window.history.back()
+  } else showHome()
 }
 
 /** 回首页：画布形变回当前文档在「最近的图表」里的卡片缩略图 */
@@ -82,6 +97,7 @@ export function showHome(): void {
   pageTransition(
     () => {
       flushSave()
+      detachRoomForNavigation()
       useUiStore.getState().setRoute('home')
       focusSoon(`[data-doc-id="${CSS.escape(id)}"] .ds-doc-open`)
     },

@@ -21,7 +21,7 @@
 
 **本地运行**：
 
-要求：Node 20+、pnpm 10+（`packageManager` 已锁定 `pnpm@10.34.6`，可用 `corepack enable` 自动对齐）。
+要求：Node 20.19+（20.x）、22.13+（22.x）或 24+，以及 pnpm 10（`packageManager` 锁定 `pnpm@10.34.6`，可用 `corepack enable` 自动对齐）。
 
 ```bash
 pnpm install        # 装依赖（装完即完全离线可用）

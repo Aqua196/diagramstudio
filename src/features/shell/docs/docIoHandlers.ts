@@ -79,7 +79,7 @@ export async function importMermaid(): Promise<void> {
 export async function shareDoc(): Promise<void> {
   if (!collabServerUrl()) return toast('info', zh.collab.unavailable)
   const link = useCollabStore.getState().share()
-  window.history.replaceState(null, '', link)
+  window.history.replaceState(window.history.state, '', link)
   try {
     await navigator.clipboard.writeText(link)
     toast('success', zh.collab.linkCopied)

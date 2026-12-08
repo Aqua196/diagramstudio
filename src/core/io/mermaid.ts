@@ -78,14 +78,16 @@ function findConnector(s: string): number {
   return -1
 }
 
-/** 去掉外层引号，并还原 Mermaid 的实体写法 #quot; 与 #数字; */
+/** 去掉外层引号，并单次还原 Mermaid 的换行标记和字符实体 */
 function unquote(s: string): { text: string; quoted: boolean } {
   const t = s.trim()
   const quoted = t.length >= 2 && t.startsWith('"') && t.endsWith('"')
   const inner = quoted ? t.slice(1, -1) : t
-  const text = inner
-    .replace(/#quot;/g, '"')
-    .replace(/#(\d+);/g, (_m, code: string) => String.fromCharCode(Number(code)))
+  const text = inner.replace(/<br\s*\/?>|#(quot|\d+);/gi, (_token, entity: string | undefined) => {
+    if (entity === undefined) return '\n'
+    if (entity.toLowerCase() === 'quot') return '"'
+    return String.fromCharCode(Number(entity))
+  })
   return { text, quoted }
 }
 
@@ -281,9 +283,18 @@ function kindDefaultSize(kind: string): { w: number; h: number } {
   }
 }
 
-/** 含括号、竖线、尖括号、引号或分号的文字用引号包住，内部的引号写成 #quot; */
+/** 普通 Mermaid 字符串用 <br/> 显示换行；字面量的 <、# 不与标记或实体混淆。 */
+const LABEL_ESCAPES: Record<string, string> = {
+  '"': '#quot;',
+  '#': '#35;',
+  '<': '#60;',
+  '\r': '#13;',
+  '\n': '<br/>',
+}
+
 function esc(text: string): string {
-  return /[[\]{}()|<>";]/.test(text) ? `"${text.replace(/"/g, '#quot;')}"` : text
+  if (!/[[\]{}()|<>"#;\r\n]/.test(text) && text === text.trim()) return text
+  return '"' + text.replace(/["#<\r\n]/g, (ch) => LABEL_ESCAPES[ch]) + '"'
 }
 
 /** 连线 → Mermaid 连接器：双向 / 反向 / 无箭头 / 虚线 / 粗线 / 普通，按此优先级取第一个符合的 */

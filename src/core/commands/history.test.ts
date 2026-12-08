@@ -88,3 +88,82 @@ describe('命令历史', () => {
     expect(r2.doc).toBe(doc)
   })
 })
+
+import { bringToFront, resizeNode, sendToBack, setDocTitle, setNodePositions } from './ops'
+
+function setupPeerHistory() {
+  const doc = createDoc('flowchart')
+  const node = createNode('process', { x: 0, y: 0 })
+  const base = executeCommand(doc, emptyHistory(), addNode(node), 1)
+  const renamed = executeCommand(base.doc, base.history, setDocTitle('新文件名'), 1000)
+  const edited = executeCommand(
+    renamed.doc,
+    renamed.history,
+    updateNodeText(node.id, '本地文字'),
+    2000,
+  )
+  return { doc, node, base, renamed, edited }
+}
+
+describe('协作中的历史与无效命令', () => {
+  it('同伴已删除节点，撤销跳过冲突并继续较早的改名', () => {
+    const { doc, edited } = setupPeerHistory()
+    const remote = { ...edited.doc, nodes: {}, zOrder: [] }
+    const undone = undoCommand(remote, edited.history)
+    expect(undone.doc.title).toBe(doc.title)
+    expect(undone.doc.nodes).toEqual({})
+    const redone = redoCommand(undone.doc, undone.history)
+    expect(redone.doc.title).toBe('新文件名')
+    expect(redone.doc.nodes).toEqual({})
+  })
+
+  it('撤销不能把同伴改好的同一字段写回旧值', () => {
+    const { doc, node, edited } = setupPeerHistory()
+    const peerNode = { ...edited.doc.nodes[node.id], text: '同伴文字' }
+    const remote = { ...edited.doc, nodes: { [node.id]: peerNode } }
+    const undone = undoCommand(remote, edited.history)
+    expect(undone.doc.title).toBe(doc.title)
+    expect(undone.doc.nodes[node.id].text).toBe('同伴文字')
+  })
+
+  it('其他字段由同伴编辑，不阻止撤销/重做自己的位移', () => {
+    const { node, edited } = setupPeerHistory()
+    const moved = executeCommand(edited.doc, edited.history, moveNodesBy([node.id], 8, 0), 3000)
+    const remote = {
+      ...moved.doc,
+      nodes: { [node.id]: { ...moved.doc.nodes[node.id], text: '同伴文字' } },
+    }
+    const undone = undoCommand(remote, moved.history)
+    expect(undone.doc.nodes[node.id].position.x).toBe(0)
+    const redone = redoCommand(undone.doc, undone.history)
+    expect(redone.doc.nodes[node.id].position.x).toBe(8)
+    expect(redone.doc.nodes[node.id].text).toBe('同伴文字')
+  })
+
+  it('撤销之后同伴修改同一字段，重做不能覆写', () => {
+    const { node, edited } = setupPeerHistory()
+    const undone = undoCommand(edited.doc, edited.history)
+    const remote = {
+      ...undone.doc,
+      nodes: { [node.id]: { ...undone.doc.nodes[node.id], text: '同伴文字' } },
+    }
+    const redone = redoCommand(remote, undone.history)
+    expect(redone.doc).toBe(remote)
+    expect(redone.history.future).toEqual([])
+  })
+
+  it('相同位置、大小、叠放顺序不写入历史，也不清掉重做', () => {
+    const { node, edited } = setupPeerHistory()
+    const undone = undoCommand(edited.doc, edited.history)
+    for (const command of [
+      bringToFront([node.id]),
+      sendToBack([node.id]),
+      setNodePositions({ [node.id]: node.position }),
+      resizeNode(node.id, node.position, node.size),
+    ]) {
+      const result = executeCommand(undone.doc, undone.history, command, 10000)
+      expect(result.doc).toBe(undone.doc)
+      expect(result.history).toBe(undone.history)
+    }
+  })
+})

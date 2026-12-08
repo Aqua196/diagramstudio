@@ -24,7 +24,7 @@
 - **自动整理**：dagre（流程/ER）、d3-hierarchy（思维导图），一条命令可撤销，300ms 过渡
 - **导入导出**：一个对话框选 PNG（1x/2x/3x）/ SVG / JSON / Mermaid；可选工程制图「图框与标题栏」；JSON 导入 zod 校验中文报错
 - **协作（可选）**：`pnpm dev:collab` 后「分享」一键开启，yjs CRDT 同步、协作者光标、连接状态与在线成员
-- **工程素质**：TS strict、core 层 ESLint 强制无 UI 依赖、192 个单元与集成测试（core 语句覆盖 98.9%、分支 90.6%；协作用例连真实服务）、SPEC §8 全场景 e2e（1440/1280 双视口）、axe 零违规、浅/深双主题、全键盘可达
+- **工程素质**：TS strict、core 层 ESLint 强制无 UI 依赖、Vitest 单元与集成测试（含真实协作服务；覆盖率见测试报告）、SPEC §8 全场景 e2e（1440/1280 双视口）、axe 零违规、浅/深双主题、全键盘可达
 
 ## 技术栈
 
@@ -32,7 +32,7 @@ React 18 · TypeScript strict · Vite · @xyflow/react (React Flow v12) · Zusta
 
 ## 快速开始
 
-要求：Node ≥ 20、pnpm 10（`corepack enable` 可自动对齐 `pnpm@10.34.6`）。
+要求：Node 20.19+（20.x）、22.13+（22.x）或 24+，以及 pnpm 10（`corepack enable` 可对齐 `pnpm@10.34.6`）。
 
 ```bash
 pnpm install        # 安装依赖（装完即完全离线可用，无 CDN/远程资源）

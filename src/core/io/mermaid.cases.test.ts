@@ -220,6 +220,32 @@ describe('导出与往返一致性', () => {
     ).toEqual(['', ''])
   })
 
+  it('multiline labels round-trip in a single Mermaid statement per record', () => {
+    const label = ' 第一行\r\n第二行\n\n "引号"; | --> #10; <br/> '
+    const doc = docOf(
+      [
+        ['process', label],
+        ['process', '\n'],
+      ],
+      label,
+    )
+    const src = docToMermaid(doc)
+    expect(src.split('\n')).toHaveLength(4)
+    expect(src).toContain('<br/>')
+    expect(roundTrip(doc)).toEqual({
+      texts: [label, '\n'],
+      kinds: ['process', 'process'],
+      labels: [label],
+      skipped: 0,
+    })
+  })
+
+  it('traditional quoted break tags import as newlines without double-decoding escaped tags', () => {
+    const back = parseMermaid('graph TD\nA["甲<br>乙<BR />丙#60;br/>丁#35;10;"] -->|"甲<br/>乙"| B')
+    expect(Object.values(back.nodes)[0]?.text).toBe('甲\n乙\n丙<br/>丁#10;')
+    expect(Object.values(back.edges)[0]?.label).toBe('甲\n乙')
+  })
+
   it('R6 指向不存在节点的连线不导出', () => {
     const doc = docOf([['process', 'A']])
     const e = createEdge('ghost', doc.zOrder[0])

@@ -84,6 +84,18 @@ describe('YjsCollabAdapter', () => {
     expect(callbacks.onStatus).toHaveBeenCalledTimes(2)
   })
 
+  it('连接到传输层不等于文档已就绪；握手前同一文档的编辑在初始化时保留', () => {
+    const { adapter, provider, doc, callbacks } = setup()
+    provider.fire('status', { status: 'connected' })
+    expect(callbacks.onStatus).toHaveBeenLastCalledWith('connecting')
+    adapter.pushLocal({ ...doc, title: '连接时仍在编辑' })
+    expect(provider.ydoc.getMap('meta').has('doc')).toBe(false)
+    provider.fire('sync', true)
+    expect(provider.ydoc.getMap('meta').get('doc').title).toBe('连接时仍在编辑')
+    expect(callbacks.onStatus).toHaveBeenLastCalledWith('connected')
+    adapter.leave()
+  })
+
   it('sync 时房间已有文档则回灌 onRemoteDoc', () => {
     const doc = createDoc('flowchart')
     const callbacks = { onRemoteDoc: vi.fn(), onPeers: vi.fn(), onStatus: vi.fn() }
